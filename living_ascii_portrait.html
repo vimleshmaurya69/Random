@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Living ASCII Portrait</title>
+  <style>
+    /* Reset & pitch-black full-screen canvas setup */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      color: #f4f4f6;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #asciiCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    /* Drag-and-drop full-screen overlay */
+    .drop-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 2px dashed rgba(255, 255, 255, 0.45);
+      margin: 14px;
+      border-radius: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+
+    .drop-overlay.visible {
+      opacity: 1;
+    }
+
+    .drop-overlay-text {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 18px;
+      letter-spacing: 0.08em;
+      color: #ffffff;
+      text-transform: uppercase;
+      text-align: center;
+      padding: 0 20px;
+    }
+
+    /* Minimal floating glassmorphic control pill bar */
+    .controls-bar {
+      position: fixed;
+      bottom: max(16px, env(safe-area-inset-bottom, 16px));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 9999px;
+      background: rgba(14, 14, 18, 0.68);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      max-width: calc(100vw - 76px);
+      overflow-x: auto;
+      scrollbar-width: none;
+      transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .controls-bar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .controls-bar.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-50%) translateY(22px) scale(0.96);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.06);
+      color: rgba(255, 255, 255, 0.9);
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 9999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.14s ease, color 0.18s ease;
+    }
+
+    .btn:hover {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+    }
+
+    .btn:active {
+      transform: scale(0.94);
+    }
+
+    .btn.active {
+      background: rgba(255, 255, 255, 0.2);
+      border-color: rgba(255, 255, 255, 0.36);
+      color: #ffffff;
+    }
+
+    .divider {
+      width: 1px;
+      height: 20px;
+      background: rgba(255, 255, 255, 0.14);
+      flex-shrink: 0;
+    }
+
+    /* Compact inline slider groups */
+    .slider-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 4px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .slider-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.68);
+      letter-spacing: 0.02em;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 66px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.22);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.6);
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 13px;
+      height: 13px;
+      border: none;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.6);
+    }
+
+    .theme-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      box-shadow: 0 0 8px currentColor;
+    }
+
+    /* Subtle hide/show UI toggle in bottom-right */
+    .ui-toggle-btn {
+      position: fixed;
+      bottom: max(18px, env(safe-area-inset-bottom, 18px));
+      right: 16px;
+      z-index: 25;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(14, 14, 18, 0.64);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: rgba(255, 255, 255, 0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+      transition: background 0.2s ease, color 0.2s ease, opacity 0.25s ease, transform 0.15s ease;
+    }
+
+    .ui-toggle-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+    }
+
+    .ui-toggle-btn:active {
+      transform: scale(0.92);
+    }
+
+    .ui-toggle-btn.dimmed {
+      opacity: 0.32;
+    }
+
+    .ui-toggle-btn.dimmed:hover {
+      opacity: 0.95;
+    }
+
+    /* Non-blocking toast notification */
+    .toast {
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 35;
+      padding: 8px 16px;
+      border-radius: 9999px;
+      background: rgba(18, 18, 22, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: rgba(255, 255, 255, 0.94);
+      font-size: 12.5px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Hidden file input & webcam video element */
+    #fileInput, #webcamVideo {
+      display: none;
+    }
+
+    @media (max-width: 720px) {
+      .controls-bar {
+        left: 12px;
+        transform: none;
+        max-width: calc(100vw - 72px);
+        padding: 7px 10px;
+        gap: 6px;
+      }
+
+      .controls-bar.hidden {
+        transform: translateY(22px) scale(0.96);
+      }
+
+      .btn {
+        font-size: 12px;
+        padding: 7px 10px;
+      }
+
+      input[type="range"] {
+        width: 54px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Main full-screen HTML5 Canvas -->
+  <canvas id="asciiCanvas" aria-label="Living ASCII Portrait"></canvas>
+
+  <!-- Hidden file input & video feed -->
+  <input id="fileInput" type="file" accept="image/*" />
+  <video id="webcamVideo" autoplay playsinline muted></video>
+
+  <!-- Drag & Drop Overlay -->
+  <div id="dropOverlay" class="drop-overlay">
+    <div class="drop-overlay-text">Drop Photo to Render Living ASCII</div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Floating Glassmorphic Control Bar -->
+  <div id="controlsBar" class="controls-bar" role="toolbar" aria-label="ASCII Portrait Controls">
+    <button id="btnUpload" class="btn" title="Upload a photo (or drag & drop anywhere)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <polyline points="17 8 12 3 7 8" />
+        <line x1="12" y1="3" x2="12" y2="15" />
+      </svg>
+      <span>Upload Photo</span>
+    </button>
+
+    <button id="btnWebcam" class="btn" title="Toggle live webcam ASCII mode">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M23 7l-7 5 7 5V7z" />
+        <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+      </svg>
+      <span>Webcam</span>
+    </button>
+
+    <button id="btnReplay" class="btn" title="Replay emergence animation">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="1 4 1 10 7 10" />
+        <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+      </svg>
+      <span>Replay</span>
+    </button>
+
+    <div class="divider"></div>
+
+    <div class="slider-group" title="Adjust ASCII character cell size (Detail / Zoom)">
+      <span class="slider-label">Detail</span>
+      <input id="sliderDetail" type="range" min="6" max="16" step="1" value="9" />
+    </div>
+
+    <div class="slider-group" title="Adjust image contrast">
+      <span class="slider-label">Contrast</span>
+      <input id="sliderContrast" type="range" min="0.7" max="2.4" step="0.05" value="1.25" />
+    </div>
+
+    <div class="divider"></div>
+
+    <button id="btnTheme" class="btn" title="Switch color theme">
+      <span id="themeDot" class="theme-dot" style="background:#ffffff;color:#ffffff;"></span>
+      <span id="themeLabel">Mono</span>
+    </button>
+  </div>
+
+  <!-- Subtle Hide/Show UI Toggle Button -->
+  <button id="btnToggleUI" class="ui-toggle-btn" title="Hide or show controls" aria-label="Toggle controls visibility">
+    <svg id="iconEyeOpen" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+    <svg id="iconEyeClosed" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+      <line x1="1" y1="1" x2="23" y2="23" />
+    </svg>
+  </button>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. CONFIGURATION & STATE
+      // =========================================================================
+      const ASCII_RAMP = ' .:-=+*#%@';
+      const RAMP_LEN = ASCII_RAMP.length;
+
+      const THEMES = [
+        { name: 'Mono',   dot: '#ffffff', mode: 'mono',   rgb: [242, 245, 250] },
+        { name: 'Matrix', dot: '#00ff66', mode: 'matrix', rgb: [0, 255, 102] },
+        { name: 'Amber',  dot: '#ffb000', mode: 'amber',  rgb: [255, 176, 0] },
+        { name: 'Color',  dot: '#ff6b9d', mode: 'color',  rgb: [255, 255, 255] }
+      ];
+
+      const canvas = document.getElementById('asciiCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // Offscreen canvases for procedural portrait & pixel sampling
+      const portraitCanvas = document.createElement('canvas');
+      const portraitCtx = portraitCanvas.getContext('2d');
+      const sampleCanvas = document.createElement('canvas');
+      const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+
+      const videoEl = document.getElementById('webcamVideo');
+
+      let viewW = window.innerWidth;
+      let viewH = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      // Source state: 'procedural' | 'image' | 'webcam'
+      let sourceType = 'procedural';
+      let uploadedImage = null;
+      let webcamStream = null;
+
+      // Visual parameters
+      let cellSize = 9;          // Controlled by Detail slider (6..16)
+      let contrast = 1.25;       // Controlled by Contrast slider
+      let themeIndex = 0;        // 0: Mono, 1: Matrix, 2: Amber, 3: Color
+      let uiHidden = false;
+
+      // Smooth interactive zoom (via mouse wheel or pinch)
+      let zoom = 1.0;
+      let targetZoom = 1.0;
+
+      // Reveal animation state
+      let revealStartTime = performance.now();
+      const REVEAL_DURATION = 2.9; // seconds
+
+      // Grid data arrays (typed arrays for silky 60fps)
+      let cols = 0;
+      let rows = 0;
+      let renderOffsetX = 0;
+      let renderOffsetY = 0;
+      let renderDrawW = 0;
+      let renderDrawH = 0;
+
+      let lumGrid = new Float32Array(0);
+      let rGrid = new Uint8Array(0);
+      let gGrid = new Uint8Array(0);
+      let bGrid = new Uint8Array(0);
+      let noiseGrid = new Float32Array(0);     // Organic reveal threshold noise per cell
+      let phaseGrid = new Float32Array(0);     // Breathing phase per cell
+      let energyGrid = new Float32Array(0);    // Interactive cursor/touch trail energy
+      let dispXGrid = new Float32Array(0);     // Interactive horizontal ripple displacement
+      let dispYGrid = new Float32Array(0);     // Interactive vertical ripple displacement
+
+      // Pointer state
+      const pointer = {
+        x: -9999,
+        y: -9999,
+        vx: 0,
+        vy: 0,
+        lastX: null,
+        lastY: null,
+        active: false
+      };
+
+      // =========================================================================
+      // 2. PROCEDURAL CHIAROSCURO STUDIO PORTRAIT
+      //    Paints a richly shaded, high-contrast artistic portrait onto an
+      //    offscreen canvas so it immediately looks striking in ASCII.
+      // =========================================================================
+      function buildProceduralPortrait() {
+        const W = 520;
+        const H = 640;
+        portraitCanvas.width = W;
+        portraitCanvas.height = H;
+        const c = portraitCtx;
+
+        // 1. Pitch-black studio backdrop
+        c.fillStyle = '#000000';
+        c.fillRect(0, 0, W, H);
+
+        // 2. Back hair volume with subtle rim light
+        c.save();
+        const hairGrad = c.createRadialGradient(W * 0.52, H * 0.36, 40, W * 0.5, H * 0.45, 290);
+        hairGrad.addColorStop(0, '#5a5a66');
+        hairGrad.addColorStop(0.55, '#2b2b33');
+        hairGrad.addColorStop(1, '#050507');
+
+        c.beginPath();
+        c.moveTo(W * 0.50, H * 0.08);
+        c.bezierCurveTo(W * 0.20, H * 0.09, W * 0.10, H * 0.34, W * 0.08, H * 0.72);
+        c.bezierCurveTo(W * 0.07, H * 0.88, W * 0.14, H * 0.96, W * 0.24, H * 0.99);
+        c.lineTo(W * 0.84, H * 0.99);
+        c.bezierCurveTo(W * 0.92, H * 0.86, W * 0.94, H * 0.62, W * 0.88, H * 0.34);
+        c.bezierCurveTo(W * 0.82, H * 0.12, W * 0.68, H * 0.08, W * 0.50, H * 0.08);
+        c.closePath();
+        c.fillStyle = hairGrad;
+        c.fill();
+        c.restore();
+
+        // 3. Shoulders & Neck (soft chiaroscuro studio lighting)
+        c.save();
+        const neckGrad = c.createLinearGradient(W * 0.36, H * 0.62, W * 0.64, H * 0.88);
+        neckGrad.addColorStop(0, '#c8c8d2');
+        neckGrad.addColorStop(0.55, '#767682');
+        neckGrad.addColorStop(1, '#1a1a20');
+        c.fillStyle = neckGrad;
+        c.beginPath();
+        c.moveTo(W * 0.38, H * 0.64);
+        c.quadraticCurveTo(W * 0.40, H * 0.78, W * 0.22, H * 0.98);
+        c.lineTo(W * 0.78, H * 0.98);
+        c.quadraticCurveTo(W * 0.64, H * 0.78, W * 0.62, H * 0.64);
+        c.closePath();
+        c.fill();
+
+        // Collarbone highlight
+        const collarGrad = c.createRadialGradient(W * 0.52, H * 0.84, 8, W * 0.52, H * 0.84, 95);
+        collarGrad.addColorStop(0, 'rgba(245, 245, 255, 0.72)');
+        collarGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        c.fillStyle = collarGrad;
+        c.fillRect(W * 0.2, H * 0.72, W * 0.6, H * 0.26);
+        c.restore();
+
+        // 4. Sculpted Face Base (slight 3/4 turn, soft directional key light from upper-right)
+        c.save();
+        c.beginPath();
+        c.moveTo(W * 0.50, H * 0.17);
+        c.bezierCurveTo(W * 0.69, H * 0.17, W * 0.76, H * 0.32, W * 0.74, H * 0.49);
+        c.bezierCurveTo(W * 0.72, H * 0.63, W * 0.62, H * 0.73, W * 0.51, H * 0.74);
+        c.bezierCurveTo(W * 0.38, H * 0.73, W * 0.29, H * 0.62, W * 0.28, H * 0.48);
+        c.bezierCurveTo(W * 0.26, H * 0.32, W * 0.33, H * 0.17, W * 0.50, H * 0.17);
+        c.closePath();
+
+        // Key light + soft shadow modeling across the face
+        const faceGrad = c.createRadialGradient(W * 0.58, H * 0.38, 22, W * 0.48, H * 0.48, 210);
+        faceGrad.addColorStop(0, '#fcfcff');
+        faceGrad.addColorStop(0.42, '#dcdce4');
+        faceGrad.addColorStop(0.76, '#8a8a96');
+        faceGrad.addColorStop(1, '#32323c');
+        c.fillStyle = faceGrad;
+        c.fill();
+
+        // Clip interior facial shading to face contour
+        c.clip();
+
+        // Forehead & cheekbone bright studio highlights
+        const addGlow = (x, y, r, alpha) => {
+          const g = c.createRadialGradient(x, y, 2, x, y, r);
+          g.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+          g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          c.fillStyle = g;
+          c.beginPath();
+          c.arc(x, y, r, 0, Math.PI * 2);
+          c.fill();
+        };
+
+        const addShadow = (x, y, rx, ry, alpha) => {
+          c.save();
+          c.translate(x, y);
+          c.scale(1, ry / rx);
+          const g = c.createRadialGradient(0, 0, 2, 0, 0, rx);
+          g.addColorStop(0, `rgba(0, 0, 0, ${alpha})`);
+          g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          c.fillStyle = g;
+          c.beginPath();
+          c.arc(0, 0, rx, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+        };
+
+        // Soft cheek & forehead studio key highlights
+        addGlow(W * 0.54, H * 0.29, 72, 0.58);
+        addGlow(W * 0.64, H * 0.49, 54, 0.65);
+        addGlow(W * 0.39, H * 0.50, 48, 0.42);
+        addGlow(W * 0.52, H * 0.67, 36, 0.55); // Chin highlight
+
+        // Cheekbone & jawline chiaroscuro shadows
+        addShadow(W * 0.31, H * 0.56, 65, 95, 0.52);
+        addShadow(W * 0.68, H * 0.62, 55, 75, 0.35);
+        addShadow(W * 0.42, H * 0.42, 42, 26, 0.32); // Left eye socket
+        addShadow(W * 0.62, H * 0.42, 42, 26, 0.28); // Right eye socket
+
+        // Nose bridge highlight & underside shadow
+        c.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        c.lineWidth = 10;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(W * 0.53, H * 0.38);
+        c.quadraticCurveTo(W * 0.54, H * 0.47, W * 0.53, H * 0.52);
+        c.stroke();
+        addGlow(W * 0.53, H * 0.52, 16, 0.72); // Nose tip highlight
+        addShadow(W * 0.48, H * 0.49, 16, 36, 0.40); // Nose side shadow
+        addShadow(W * 0.52, H * 0.55, 24, 10, 0.52); // Under-nose shadow
+
+        // 5. Expressive Eyes (almond shape, dark iris, bright catchlights, eyelashes)
+        const drawEye = (ex, ey, scaleX, tilt) => {
+          c.save();
+          c.translate(ex, ey);
+          c.rotate(tilt);
+          c.scale(scaleX, 1);
+
+          // Sclera (bright white of eye)
+          c.beginPath();
+          c.moveTo(-28, 2);
+          c.quadraticCurveTo(0, -17, 28, 2);
+          c.quadraticCurveTo(0, 14, -28, 2);
+          c.closePath();
+          c.fillStyle = '#e8e8f0';
+          c.fill();
+
+          // Clip iris inside eye
+          c.save();
+          c.clip();
+          // Dark iris
+          c.beginPath();
+          c.arc(2, 0, 12.5, 0, Math.PI * 2);
+          c.fillStyle = '#181820';
+          c.fill();
+          // Pupil
+          c.beginPath();
+          c.arc(2, 0, 6.2, 0, Math.PI * 2);
+          c.fillStyle = '#000000';
+          c.fill();
+          // Bright specular catchlights
+          c.fillStyle = '#ffffff';
+          c.beginPath();
+          c.arc(6.5, -4, 3.6, 0, Math.PI * 2);
+          c.fill();
+          c.beginPath();
+          c.arc(-3, 4, 1.8, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+
+          // Upper lash line (rich dark contrast)
+          c.strokeStyle = '#050507';
+          c.lineWidth = 5.5;
+          c.lineCap = 'round';
+          c.beginPath();
+          c.moveTo(-30, 3);
+          c.quadraticCurveTo(0, -19, 31, 1);
+          c.stroke();
+
+          // Subtle upper eyelid crease
+          c.strokeStyle = 'rgba(15, 15, 20, 0.55)';
+          c.lineWidth = 2.5;
+          c.beginPath();
+          c.moveTo(-26, -8);
+          c.quadraticCurveTo(0, -25, 26, -8);
+          c.stroke();
+
+          c.restore();
+        };
+
+        drawEye(W * 0.41, H * 0.43, 0.94, -0.05);
+        drawEye(W * 0.62, H * 0.43, 1.0, 0.04);
+
+        // Sculpted Eyebrows
+        c.strokeStyle = '#14141a';
+        c.lineWidth = 7.5;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(W * 0.33, H * 0.375);
+        c.quadraticCurveTo(W * 0.41, H * 0.34, W * 0.48, H * 0.365);
+        c.stroke();
+
+        c.beginPath();
+        c.moveTo(W * 0.55, H * 0.365);
+        c.quadraticCurveTo(W * 0.63, H * 0.335, W * 0.71, H * 0.37);
+        c.stroke();
+
+        // 6. Soft Smile & Lips
+        c.save();
+        // Upper lip (darker chiaroscuro)
+        c.beginPath();
+        c.moveTo(W * 0.42, H * 0.60);
+        c.quadraticCurveTo(W * 0.48, H * 0.575, W * 0.52, H * 0.588);
+        c.quadraticCurveTo(W * 0.56, H * 0.575, W * 0.62, H * 0.60);
+        c.quadraticCurveTo(W * 0.52, H * 0.618, W * 0.42, H * 0.60);
+        c.closePath();
+        c.fillStyle = '#383842';
+        c.fill();
+
+        // Mouth parting line & gentle smile corners
+        c.strokeStyle = '#0c0c10';
+        c.lineWidth = 3.2;
+        c.beginPath();
+        c.moveTo(W * 0.41, H * 0.598);
+        c.quadraticCurveTo(W * 0.52, H * 0.625, W * 0.63, H * 0.596);
+        c.stroke();
+
+        // Lower lip (fuller with bright specular highlight)
+        c.beginPath();
+        c.moveTo(W * 0.43, H * 0.605);
+        c.quadraticCurveTo(W * 0.52, H * 0.655, W * 0.61, H * 0.605);
+        c.quadraticCurveTo(W * 0.52, H * 0.622, W * 0.43, H * 0.605);
+        c.closePath();
+        c.fillStyle = '#686874';
+        c.fill();
+
+        addGlow(W * 0.52, H * 0.625, 16, 0.75);
+        c.restore();
+
+        c.restore(); // End face clip
+
+        // 7. Flowing Foreground Hair Strands & Rim Lighting
+        c.save();
+        c.lineCap = 'round';
+        // Crown specular highlight arch
+        const crownGrad = c.createRadialGradient(W * 0.53, H * 0.16, 12, W * 0.53, H * 0.18, 120);
+        crownGrad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+        crownGrad.addColorStop(0.5, 'rgba(200, 200, 215, 0.35)');
+        crownGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        c.fillStyle = crownGrad;
+        c.beginPath();
+        c.ellipse(W * 0.53, H * 0.16, 125, 42, 0.05, 0, Math.PI * 2);
+        c.fill();
+
+        // Sweeping luminous hair locks framing left & right sides of the face
+        const strands = [
+          // Left side flowing locks
+          { p0: [0.46, 0.14], p1: [0.24, 0.22], p2: [0.22, 0.55], p3: [0.16, 0.92], w: 16, col: 'rgba(225,225,235,0.48)' },
+          { p0: [0.42, 0.15], p1: [0.20, 0.30], p2: [0.26, 0.62], p3: [0.22, 0.96], w: 10, col: 'rgba(255,255,255,0.62)' },
+          { p0: [0.36, 0.18], p1: [0.15, 0.36], p2: [0.14, 0.65], p3: [0.10, 0.94], w: 12, col: 'rgba(180,180,195,0.42)' },
+          { p0: [0.48, 0.14], p1: [0.29, 0.24], p2: [0.27, 0.48], p3: [0.30, 0.78], w: 8,  col: 'rgba(25,25,30,0.75)' },
+          // Right side flowing locks
+          { p0: [0.56, 0.14], p1: [0.76, 0.22], p2: [0.78, 0.52], p3: [0.85, 0.92], w: 18, col: 'rgba(235,235,245,0.52)' },
+          { p0: [0.60, 0.16], p1: [0.82, 0.30], p2: [0.76, 0.60], p3: [0.80, 0.96], w: 11, col: 'rgba(255,255,255,0.68)' },
+          { p0: [0.64, 0.20], p1: [0.88, 0.38], p2: [0.88, 0.66], p3: [0.92, 0.95], w: 10, col: 'rgba(195,195,210,0.40)' },
+          { p0: [0.54, 0.14], p1: [0.72, 0.24], p2: [0.74, 0.48], p3: [0.71, 0.80], w: 9,  col: 'rgba(20,20,26,0.72)' }
+        ];
+
+        for (const s of strands) {
+          c.beginPath();
+          c.moveTo(s.p0[0] * W, s.p0[1] * H);
+          c.bezierCurveTo(
+            s.p1[0] * W, s.p1[1] * H,
+            s.p2[0] * W, s.p2[1] * H,
+            s.p3[0] * W, s.p3[1] * H
+          );
+          c.strokeStyle = s.col;
+          c.lineWidth = s.w;
+          c.stroke();
+        }
+        c.restore();
+
+        // 8. Soft vignette so edges melt seamlessly into #000000
+        const vig = c.createRadialGradient(W * 0.5, H * 0.48, W * 0.24, W * 0.5, H * 0.5, W * 0.64);
+        vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        vig.addColorStop(0.75, 'rgba(0, 0, 0, 0.35)');
+        vig.addColorStop(1, 'rgba(0, 0, 0, 0.96)');
+        c.fillStyle = vig;
+        c.fillRect(0, 0, W, H);
+      }
+
+      // =========================================================================
+      // 3. GRID SIZING & SOURCE PIXEL SAMPLING
+      // =========================================================================
+      function getActiveSourceDimensions() {
+        if (sourceType === 'webcam' && videoEl.videoWidth > 0) {
+          return { w: videoEl.videoWidth, h: videoEl.videoHeight };
+        }
+        if (sourceType === 'image' && uploadedImage && uploadedImage.naturalWidth > 0) {
+          return { w: uploadedImage.naturalWidth, h: uploadedImage.naturalHeight };
+        }
+        return { w: portraitCanvas.width, h: portraitCanvas.height };
+      }
+
+      /**
+       * Recomputes the ASCII grid dimensions based on viewport, aspect ratio, and Detail (cellSize).
+       */
+      function rebuildGrid() {
+        const src = getActiveSourceDimensions();
+        const srcAspect = src.w / src.h;
+
+        // Leave a tiny breathing margin around the portrait
+        const maxW = viewW * 0.94;
+        const maxH = viewH * 0.94;
+
+        if (maxW / maxH > srcAspect) {
+          renderDrawH = maxH;
+          renderDrawW = maxH * srcAspect;
+        } else {
+          renderDrawW = maxW;
+          renderDrawH = maxW / srcAspect;
+        }
+
+        renderOffsetX = (viewW - renderDrawW) * 0.5;
+        renderOffsetY = (viewH - renderDrawH) * 0.5;
+
+        // Monospace glyphs are slightly taller than wide (~0.62 aspect)
+        const stepX = Math.max(4, cellSize * 0.64);
+        const stepY = Math.max(6, cellSize);
+
+        cols = Math.max(16, Math.floor(renderDrawW / stepX));
+        rows = Math.max(16, Math.floor(renderDrawH / stepY));
+
+        const total = cols * rows;
+        lumGrid = new Float32Array(total);
+        rGrid = new Uint8Array(total);
+        gGrid = new Uint8Array(total);
+        bGrid = new Uint8Array(total);
+        noiseGrid = new Float32Array(total);
+        phaseGrid = new Float32Array(total);
+        energyGrid = new Float32Array(total);
+        dispXGrid = new Float32Array(total);
+        dispYGrid = new Float32Array(total);
+
+        // Precompute organic noise & breathing phase per cell
+        for (let y = 0; y < rows; y++) {
+          for (let x = 0; x < cols; x++) {
+            const idx = y * cols + x;
+            // Smooth layered trig + hash noise for organic wave reveal
+            const nx = x / cols;
+            const ny = y / rows;
+            const waveNoise =
+              Math.sin(nx * 11.3 + ny * 7.1) * 0.08 +
+              Math.cos(nx * 19.7 - ny * 14.3) * 0.05 +
+              (Math.sin(idx * 12.9898) * 43758.5453 % 1) * 0.09;
+            noiseGrid[idx] = waveNoise;
+            phaseGrid[idx] = (x * 0.17 + y * 0.23) + (idx % 17) * 0.37;
+          }
+        }
+
+        sampleCanvas.width = cols;
+        sampleCanvas.height = rows;
+
+        sampleCurrentSource();
+      }
+
+      /**
+       * Samples the active source (procedural portrait, uploaded photo, or live webcam)
+       * into the luminance & RGB typed arrays.
+       */
+      function sampleCurrentSource() {
+        if (cols === 0 || rows === 0) return;
+
+        sampleCtx.clearRect(0, 0, cols, rows);
+
+        if (sourceType === 'webcam' && videoEl.readyState >= 2) {
+          // Mirror webcam horizontally for natural feel
+          sampleCtx.save();
+          sampleCtx.translate(cols, 0);
+          sampleCtx.scale(-1, 1);
+          sampleCtx.drawImage(videoEl, 0, 0, cols, rows);
+          sampleCtx.restore();
+        } else if (sourceType === 'image' && uploadedImage) {
+          sampleCtx.drawImage(uploadedImage, 0, 0, cols, rows);
+        } else {
+          sampleCtx.drawImage(portraitCanvas, 0, 0, cols, rows);
+        }
+
+        const imgData = sampleCtx.getImageData(0, 0, cols, rows).data;
+        const total = cols * rows;
+
+        for (let i = 0; i < total; i++) {
+          const p = i * 4;
+          const r = imgData[p];
+          const g = imgData[p + 1];
+          const b = imgData[p + 2];
+
+          rGrid[i] = r;
+          gGrid[i] = g;
+          bGrid[i] = b;
+
+          // Perceptual luminance (Rec. 709)
+          lumGrid[i] = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        }
+      }
+
+      // =========================================================================
+      // 4. MAIN 60FPS RENDER LOOP
+      // =========================================================================
+      function render(now) {
+        requestAnimationFrame(render);
+
+        // Live webcam sampling
+        if (sourceType === 'webcam' && videoEl.readyState >= 2) {
+          sampleCurrentSource();
+        }
+
+        // Smooth zoom interpolation
+        zoom += (targetZoom - zoom) * 0.12;
+
+        // Smooth pointer velocity decay
+        pointer.vx *= 0.86;
+        pointer.vy *= 0.86;
+
+        // Pitch-black background
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        if (cols === 0 || rows === 0) return;
+
+        const elapsed = (now - revealStartTime) * 0.001;
+        const timeSec = now * 0.001;
+        const theme = THEMES[themeIndex];
+
+        const stepX = renderDrawW / cols;
+        const stepY = renderDrawH / rows;
+
+        // Apply interactive zoom centered on viewport
+        ctx.save();
+        ctx.translate(viewW * 0.5, viewH * 0.5);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-viewW * 0.5, -viewH * 0.5);
+
+        // Crisp monospace font sized to cell
+        const fontSize = Math.max(6, Math.round(stepY * 1.12));
+        ctx.font = `600 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // Convert screen pointer into zoomed canvas coordinates
+        const invZoom = 1 / zoom;
+        const pzX = (pointer.x - viewW * 0.5) * invZoom + viewW * 0.5;
+        const pzY = (pointer.y - viewH * 0.5) * invZoom + viewH * 0.5;
+        const pointerSpeed = Math.hypot(pointer.vx, pointer.vy);
+        const interactRadius = Math.max(65, cellSize * 8.5);
+        const interactRadiusSq = interactRadius * interactRadius;
+
+        // Flowing light wave position
+        const lightWaveY = (timeSec * 0.22) % 1.6 - 0.3;
+
+        // Reveal wave progress (emerges from upper-center outward)
+        const revealProgress = Math.min(1.5, elapsed / REVEAL_DURATION);
+
+        for (let y = 0; y < rows; y++) {
+          const ny = y / rows;
+          const baseY = renderOffsetY + (y + 0.5) * stepY;
+
+          for (let x = 0; x < cols; x++) {
+            const idx = y * cols + x;
+            const rawLum = lumGrid[idx];
+
+            // Apply contrast curve
+            let lum = (rawLum - 0.5) * contrast + 0.5;
+            if (lum < 0) lum = 0;
+            else if (lum > 1) lum = 1;
+
+            // Skip near-black background pixels for pure #000000 contrast & speed
+            if (lum < 0.045 && energyGrid[idx] < 0.05) continue;
+
+            const nx = x / cols;
+            const baseX = renderOffsetX + (x + 0.5) * stepX;
+
+            // --- A. Dramatic Radial / Organic Reveal from Upper-Center ---
+            const dxOrig = (nx - 0.5) * 1.05;
+            const dyOrig = (ny - 0.27) * 0.92;
+            const distFromOrigin = Math.hypot(dxOrig, dyOrig) + noiseGrid[idx];
+            const cellReveal = (revealProgress - distFromOrigin) * 4.2;
+
+            if (cellReveal <= 0) continue; // Still hidden in darkness
+
+            // --- B. Interactive Cursor / Touch Ripple & Glow Trail ---
+            const mdx = baseX - pzX;
+            const mdy = baseY - pzY;
+            const mDistSq = mdx * mdx + mdy * mdy;
+
+            if (mDistSq < interactRadiusSq && (pointerSpeed > 0.25 || pointer.active)) {
+              const mDist = Math.sqrt(mDistSq) || 1;
+              const falloff = 1 - mDist / interactRadius;
+              const boost = falloff * falloff;
+              energyGrid[idx] = Math.min(1, energyGrid[idx] + boost * 0.42);
+              dispXGrid[idx] += (mdx / mDist) * boost * 6.5 + pointer.vx * boost * 0.22;
+              dispYGrid[idx] += (mdy / mDist) * boost * 6.5 + pointer.vy * boost * 0.22;
+            }
+
+            // Smooth spring-like decay for ripple & trail energy
+            const energy = energyGrid[idx];
+            if (energy > 0.004) {
+              energyGrid[idx] *= 0.91;
+              dispXGrid[idx] *= 0.84;
+              dispYGrid[idx] *= 0.84;
+            } else {
+              energyGrid[idx] = 0;
+              dispXGrid[idx] = 0;
+              dispYGrid[idx] = 0;
+            }
+
+            // --- C. "Living" Breathing, Light Wave, & Mid-tone Shimmer ---
+            const breath = Math.sin(timeSec * 1.9 + phaseGrid[idx]) * 0.055;
+            const waveDist = Math.abs(ny - lightWaveY);
+            const waveBoost = waveDist < 0.14 ? (1 - waveDist / 0.14) * 0.11 : 0;
+
+            let finalLum = lum + breath + waveBoost + energy * 0.35;
+            if (finalLum < 0) finalLum = 0;
+            else if (finalLum > 1) finalLum = 1;
+
+            // Choose ASCII character
+            let charIdx = Math.floor(finalLum * (RAMP_LEN - 1));
+
+            // During reveal edge OR high cursor energy, flicker through random ASCII symbols
+            if (cellReveal < 1.0) {
+              const flickerHash = Math.abs(Math.sin(idx * 31.7 + Math.floor(now * 0.025) * 17.3));
+              charIdx = Math.max(1, Math.floor(flickerHash * RAMP_LEN));
+            } else if (energy > 0.22) {
+              const scrambleHash = Math.abs(Math.sin(idx * 19.1 + Math.floor(now * 0.03) * 11.7));
+              charIdx = Math.max(1, Math.floor(scrambleHash * RAMP_LEN));
+            } else if (lum > 0.22 && lum < 0.72) {
+              // Subtle occasional living shimmer tick on mid-tone characters
+              const tick = Math.sin(timeSec * 3.4 + idx * 0.73);
+              if (tick > 0.985) {
+                charIdx = Math.min(RAMP_LEN - 1, charIdx + 1);
+              }
+            }
+
+            const ch = ASCII_RAMP[charIdx];
+            if (ch === ' ') continue;
+
+            // --- D. Color & Luminance Styling ---
+            const revealAlpha = cellReveal < 1.0 ? cellReveal : 1.0;
+            const alpha = Math.min(1, (0.28 + finalLum * 0.72) * revealAlpha);
+
+            if (theme.mode === 'color') {
+              // Boost saturation/brightness slightly so colors glow cleanly on black
+              const boost = 1.15 + energy * 0.45;
+              const cr = Math.min(255, Math.round(rGrid[idx] * boost));
+              const cg = Math.min(255, Math.round(gGrid[idx] * boost));
+              const cb = Math.min(255, Math.round(bGrid[idx] * boost));
+              ctx.fillStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(2)})`;
+            } else {
+              const [tr, tg, tb] = theme.rgb;
+              // Brighten highlights & cursor trail toward pure luminous white
+              const highlightMix = Math.min(1, Math.max(0, (finalLum - 0.78) * 2.4) + energy * 0.6);
+              const cr = Math.round(tr + (255 - tr) * highlightMix);
+              const cg = Math.round(tg + (255 - tg) * highlightMix);
+              const cb = Math.round(tb + (255 - tb) * highlightMix);
+              ctx.fillStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(2)})`;
+            }
+
+            ctx.fillText(ch, baseX + dispXGrid[idx], baseY + dispYGrid[idx]);
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 5. PHOTO UPLOAD, DRAG-AND-DROP, & WEBCAM HANDLERS
+      // =========================================================================
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.remove('show');
+        }, 2300);
+      }
+
+      function stopWebcam() {
+        if (webcamStream) {
+          webcamStream.getTracks().forEach((t) => t.stop());
+          webcamStream = null;
+        }
+        videoEl.srcObject = null;
+        btnWebcam.classList.remove('active');
+      }
+
+      function loadPhotoFile(file) {
+        if (!file || !file.type.startsWith('image/')) {
+          showToast('Please select a valid image file');
+          return;
+        }
+        stopWebcam();
+
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            uploadedImage = img;
+            sourceType = 'image';
+            targetZoom = 1.0;
+            rebuildGrid();
+            revealStartTime = performance.now();
+            showToast('Photo loaded — emerging in ASCII');
+          };
+          img.onerror = () => showToast('Could not decode image');
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      async function toggleWebcam() {
+        if (sourceType === 'webcam') {
+          stopWebcam();
+          sourceType = uploadedImage ? 'image' : 'procedural';
+          rebuildGrid();
+          revealStartTime = performance.now();
+          showToast('Webcam stopped');
+          return;
+        }
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('Webcam not supported in this browser');
+          return;
+        }
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false
+          });
+          webcamStream = stream;
+          videoEl.srcObject = stream;
+          await videoEl.play();
+          sourceType = 'webcam';
+          btnWebcam.classList.add('active');
+          targetZoom = 1.0;
+          rebuildGrid();
+          revealStartTime = performance.now();
+          showToast('Live Webcam ASCII active');
+        } catch (err) {
+          showToast('Camera permission denied or unavailable');
+        }
+      }
+
+      // =========================================================================
+      // 6. EVENT LISTENERS & UI WIRING
+      // =========================================================================
+      const btnUpload = document.getElementById('btnUpload');
+      const fileInput = document.getElementById('fileInput');
+      const btnWebcam = document.getElementById('btnWebcam');
+      const btnReplay = document.getElementById('btnReplay');
+      const sliderDetail = document.getElementById('sliderDetail');
+      const sliderContrast = document.getElementById('sliderContrast');
+      const btnTheme = document.getElementById('btnTheme');
+      const themeDot = document.getElementById('themeDot');
+      const themeLabel = document.getElementById('themeLabel');
+      const btnToggleUI = document.getElementById('btnToggleUI');
+      const controlsBar = document.getElementById('controlsBar');
+      const iconEyeOpen = document.getElementById('iconEyeOpen');
+      const iconEyeClosed = document.getElementById('iconEyeClosed');
+      const dropOverlay = document.getElementById('dropOverlay');
+
+      btnUpload.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          loadPhotoFile(e.target.files[0]);
+          fileInput.value = '';
+        }
+      });
+
+      btnWebcam.addEventListener('click', toggleWebcam);
+
+      btnReplay.addEventListener('click', () => {
+        revealStartTime = performance.now();
+        energyGrid.fill(0);
+        dispXGrid.fill(0);
+        dispYGrid.fill(0);
+      });
+
+      sliderDetail.addEventListener('input', (e) => {
+        // Higher slider = more detail (smaller cell size) or direct cell size
+        // Let's map left=chunkier (16px) to right=finer (6px) for intuitive "Detail" feel
+        const val = parseInt(e.target.value, 10);
+        cellSize = 22 - val; // slider 6..16 -> cellSize 16..6
+        rebuildGrid();
+      });
+
+      sliderContrast.addEventListener('input', (e) => {
+        contrast = parseFloat(e.target.value);
+      });
+
+      btnTheme.addEventListener('click', () => {
+        themeIndex = (themeIndex + 1) % THEMES.length;
+        const t = THEMES[themeIndex];
+        themeDot.style.background = t.dot;
+        themeDot.style.color = t.dot;
+        themeLabel.textContent = t.name;
+      });
+
+      btnToggleUI.addEventListener('click', () => {
+        uiHidden = !uiHidden;
+        controlsBar.classList.toggle('hidden', uiHidden);
+        btnToggleUI.classList.toggle('dimmed', uiHidden);
+        iconEyeOpen.style.display = uiHidden ? 'none' : 'block';
+        iconEyeClosed.style.display = uiHidden ? 'block' : 'none';
+      });
+
+      // Drag and drop anywhere on the page
+      let dragDepth = 0;
+      window.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragDepth++;
+        dropOverlay.classList.add('visible');
+      });
+
+      window.addEventListener('dragover', (e) => {
+        e.preventDefault();
+      });
+
+      window.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) dropOverlay.classList.remove('visible');
+      });
+
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragDepth = 0;
+        dropOverlay.classList.remove('visible');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          loadPhotoFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      // Interactive pointer & touch ripple
+      canvas.addEventListener('pointerdown', (e) => {
+        pointer.active = true;
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+        pointer.lastX = e.clientX;
+        pointer.lastY = e.clientY;
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (pointer.lastX !== null) {
+          pointer.vx = Math.max(-30, Math.min(30, e.clientX - pointer.lastX));
+          pointer.vy = Math.max(-30, Math.min(30, e.clientY - pointer.lastY));
+        }
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+        pointer.lastX = e.clientX;
+        pointer.lastY = e.clientY;
+      });
+
+      window.addEventListener('pointerup', () => {
+        pointer.active = false;
+        pointer.lastX = null;
+        pointer.lastY = null;
+      });
+
+      // Smooth scroll-wheel zoom
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.1 : 0.91;
+        targetZoom = Math.max(0.6, Math.min(3.5, targetZoom * factor));
+      }, { passive: false });
+
+      // Double-click to reset zoom
+      canvas.addEventListener('dblclick', () => {
+        targetZoom = 1.0;
+      });
+
+      // High-DPI responsive resize
+      function handleResize() {
+        viewW = window.innerWidth;
+        viewH = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(viewW * dpr);
+        canvas.height = Math.floor(viewH * dpr);
+        canvas.style.width = viewW + 'px';
+        canvas.style.height = viewH + 'px';
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        rebuildGrid();
+      }
+
+      window.addEventListener('resize', handleResize);
+
+      // Initialize on window load
+      window.onload = function () {
+        try {
+          // Match initial Detail slider value (9 -> cellSize = 13? Let's start crisp at 9px)
+          sliderDetail.value = '13'; // 22 - 13 = 9px cell size
+          cellSize = 9;
+          buildProceduralPortrait();
+          handleResize();
+          revealStartTime = performance.now();
+          requestAnimationFrame(render);
+        } catch (err) {
+          console.error('Initialization error:', err);
+        }
+      };
+    })();
+  </script>
+</body>
+</html>
